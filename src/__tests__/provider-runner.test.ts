@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 const globalUrl = "https://api.minimax.io/anthropic";
-const chinaUrl = "https://api.minimaxi.com/anthropic";
+const chinaUrl = "https://api.minimax.cn/anthropic";
 const customUrl = "https://gateway.example/anthropic";
 
 // The transport owned by this repository is the CLI invocation, not HTTP.
@@ -14,6 +14,9 @@ describe("MiniMax runner subprocess boundary", () => {
     ["minimax-cn", "MiniMax-M3.1-Flash", chinaUrl],
     ["minimax-m3.1-flash", "MiniMax-M3.1-Flash", globalUrl],
     ["minimax-m3.1-flash-cn", "MiniMax-M3.1-Flash", chinaUrl],
+    ["minimax-m4", "MiniMax-M4", globalUrl],
+    ["minimax-m4-cn", "MiniMax-M4", chinaUrl],
+    ["MiniMax-M4", "MiniMax-M4", customUrl, customUrl],
     ["minimax-m3", "MiniMax-M3", globalUrl],
     ["minimax-m3-cn", "MiniMax-M3", chinaUrl],
     ["minimax-m2.7", "MiniMax-M2.7", globalUrl],
