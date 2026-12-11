@@ -14,7 +14,6 @@ const SUMMARY_PROMPT_FILE = join(PROMPTS_DIR, "SUMMARY.md");
 // Mirror of the stripping done in runner.ts cleanSpawnEnv().
 const STRIPPED_ENV_KEYS = new Set([
   "CLAUDECODE",
-  "CLAUDE_CODE_OAUTH_TOKEN",
   "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
 ]);
 

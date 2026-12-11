@@ -89,16 +89,13 @@ const COMPACT_TIMEOUT_ENABLED = true;
  *
  * - `CLAUDECODE`: marks "we're nested inside Claude Code" — confuses the CLI's
  *   reentry detection and triggers transcript-aware behaviour we don't want.
- * - `CLAUDE_CODE_OAUTH_TOKEN`: the parent's frozen OAuth access token. Without
- *   the matching refresh token (which lives in the platform-native credential
- *   store, not the env), it expires after ~8h and the daemon's spawned `claude`
- *   processes start returning HTTP 401 silently. Stripping it lets the CLI
- *   fall back to the credential store on each platform — Keychain on macOS,
- *   `~/.claude/.credentials.json` on Linux/WSL2, Credential Manager on Windows
- *   — which handles refresh automatically.
  * - `CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST`: tells the CLI "the host process
  *   manages provider auth — don't read local credentials." In a detached
  *   daemon there is no host to consult; the CLI errors with `Not logged in`.
+ *
+ * `CLAUDE_CODE_OAUTH_TOKEN` is intentionally passed through: it is the
+ * documented way to authenticate a headless install with a long-lived token
+ * from `claude setup-token` (no `~/.claude/.credentials.json` needed).
  *
  * Cross-platform note: the helper just deletes keys from the inherited env
  * object — no shell, no OS-specific calls. The `claude` CLI it spawns then
@@ -107,7 +104,6 @@ const COMPACT_TIMEOUT_ENABLED = true;
 function cleanSpawnEnv(): Record<string, string> {
   const stripped = new Set([
     "CLAUDECODE",
-    "CLAUDE_CODE_OAUTH_TOKEN",
     "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
   ]);
   const out: Record<string, string> = {};
