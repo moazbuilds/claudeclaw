@@ -867,6 +867,14 @@ function isDM(event: SlackMessage): boolean {
   return event.channel_type === "im";
 }
 
+function isFollowThreadCandidate(
+  event: Pick<SlackMessage, "thread_ts" | "channel_type">,
+  mentioned: boolean,
+  followThreads: boolean,
+): boolean {
+  return followThreads && !!event.thread_ts && !mentioned && event.channel_type !== "im";
+}
+
 // --- Message handler ---
 
 async function handleMessage(event: SlackMessage): Promise<void> {
@@ -901,7 +909,10 @@ async function handleMessage(event: SlackMessage): Promise<void> {
   const isAssistantThread = event.thread_ts
     ? assistantThreadKeys.has(assistantKey(channelId, event.thread_ts))
     : false;
-  if (!isDirectMessage && !mentioned && !isListenChannel && !isAssistantThread && !isBotAllowed) {
+  const isFollowedThread =
+    isFollowThreadCandidate(event, mentioned, config.followThreads) &&
+    !!(await peekThreadSession(slackThreadId(channelId, event.thread_ts!)));
+  if (!isDirectMessage && !mentioned && !isListenChannel && !isAssistantThread && !isBotAllowed && !isFollowedThread) {
     debugLog(`Skip channel=${channelId} user=${userId} text="${event.text.slice(0, 40)}"`);
     return;
   }
@@ -1646,7 +1657,7 @@ function scheduleReconnect(appToken: string): void {
 
 // --- Exports ---
 
-export { sendMessage, sanitizeUserInput, extractChannelReadDirectives, extractReactionDirective, assistantKey };
+export { sendMessage, sanitizeUserInput, extractChannelReadDirectives, extractReactionDirective, assistantKey, isFollowThreadCandidate };
 
 export async function sendMessageToUser(
   token: string,
