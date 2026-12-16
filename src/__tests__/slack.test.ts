@@ -6,6 +6,7 @@ import {
   extractChannelReadDirectives,
   extractReactionDirective,
   assistantKey,
+  isFollowThreadCandidate,
 } from "../commands/slack";
 
 describe("assistantKey", () => {
@@ -73,5 +74,33 @@ describe("extractReactionDirective", () => {
   test("returns null emoji when none present", () => {
     const { reactionEmoji } = extractReactionDirective("plain text");
     expect(reactionEmoji).toBeNull();
+  });
+});
+
+describe("isFollowThreadCandidate", () => {
+  const threadReply = { thread_ts: "1797326237.562899", channel_type: "channel" };
+
+  test("untagged channel thread reply is a candidate when enabled", () => {
+    expect(isFollowThreadCandidate(threadReply, false, true)).toBe(true);
+  });
+
+  test("never a candidate when followThreads is off", () => {
+    expect(isFollowThreadCandidate(threadReply, false, false)).toBe(false);
+  });
+
+  test("top-level channel message is not a candidate", () => {
+    expect(isFollowThreadCandidate({ channel_type: "channel" }, false, true)).toBe(false);
+  });
+
+  test("mentioned messages are already handled and are not candidates", () => {
+    expect(isFollowThreadCandidate(threadReply, true, true)).toBe(false);
+  });
+
+  test("DM threads are not candidates", () => {
+    expect(isFollowThreadCandidate({ thread_ts: "1.2", channel_type: "im" }, false, true)).toBe(false);
+  });
+
+  test("private channel threads are candidates", () => {
+    expect(isFollowThreadCandidate({ thread_ts: "1.2", channel_type: "group" }, false, true)).toBe(true);
   });
 });
