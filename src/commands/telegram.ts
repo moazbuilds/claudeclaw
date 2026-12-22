@@ -385,16 +385,42 @@ async function callApi<T>(token: string, method: string, body?: Record<string, u
   // Add 15s buffer on top of Telegram's own long-poll timeout (default 30s)
   const telegramTimeout = (body?.timeout as number | undefined) ?? 0;
   const httpTimeout = Math.max(30_000, (telegramTimeout + 15) * 1000);
-  const res = await fetch(`${API_BASE}${token}/${method}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(httpTimeout),
-  });
-  if (!res.ok) {
-    throw new Error(`Telegram API ${method}: ${res.status} ${res.statusText}`);
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(`${API_BASE}${token}/${method}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(httpTimeout),
+    });
+    if (res.status === 429 && attempt < RATE_LIMIT_MAX_RETRIES) {
+      // Telegram says how long to back off in parameters.retry_after (seconds).
+      // Without waiting, the next call (e.g. sendMessage's plain-text fallback)
+      // hits the same 429 and the reply is lost.
+      const retryAfter = await readRetryAfter(res);
+      if (retryAfter <= RATE_LIMIT_MAX_WAIT_S) {
+        await Bun.sleep((retryAfter + 0.5) * 1000);
+        continue;
+      }
+    }
+    if (!res.ok) {
+      throw new Error(`Telegram API ${method}: ${res.status} ${res.statusText}`);
+    }
+    return (await res.json()) as T;
   }
-  return (await res.json()) as T;
+}
+
+const RATE_LIMIT_MAX_RETRIES = 2;
+// Longer flood waits are not worth blocking the caller for; fail as before.
+const RATE_LIMIT_MAX_WAIT_S = 60;
+
+async function readRetryAfter(res: Response): Promise<number> {
+  try {
+    const data = (await res.json()) as { parameters?: { retry_after?: number } };
+    const value = data?.parameters?.retry_after;
+    return typeof value === "number" && value >= 0 ? value : 1;
+  } catch {
+    return 1;
+  }
 }
 
 async function sendMessage(token: string, chatId: number, text: string, threadId?: number): Promise<void> {
