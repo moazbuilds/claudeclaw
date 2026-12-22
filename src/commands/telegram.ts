@@ -441,19 +441,35 @@ async function sendDocumentToChat(
   }
 
   const fileName = filePath.split("/").pop() ?? "document";
-  const formData = new FormData();
-  formData.append("chat_id", String(chatId));
-  formData.append("document", file, fileName);
-  if (threadId) formData.append("message_thread_id", String(threadId));
+  const upload = async (method: "sendVideo" | "sendDocument", field: "video" | "document") => {
+    const formData = new FormData();
+    formData.append("chat_id", String(chatId));
+    formData.append(field, file, fileName);
+    if (method === "sendVideo") formData.append("supports_streaming", "true");
+    if (threadId) formData.append("message_thread_id", String(threadId));
+    return fetch(`${API_BASE}${token}/${method}`, { method: "POST", body: formData });
+  };
 
-  const res = await fetch(`${API_BASE}${token}/sendDocument`, {
-    method: "POST",
-    body: formData,
-  });
+  // Videos sent with sendDocument arrive as a file to download, not a player.
+  if (INLINE_VIDEO_EXTS.has(fileExtension(fileName))) {
+    const res = await upload("sendVideo", "video");
+    if (res.ok) return;
+    // e.g. a codec Telegram won't play inline: still deliver it as a file.
+    console.warn(`[Telegram] sendVideo failed (${res.status}), sending ${fileName} as a document`);
+  }
+
+  const res = await upload("sendDocument", "document");
   if (!res.ok) {
     const body = await res.text();
     throw new Error(`Telegram sendDocument failed: ${res.status} ${body}`);
   }
+}
+
+const INLINE_VIDEO_EXTS = new Set(["mp4", "m4v", "mov", "webm"]);
+
+function fileExtension(fileName: string): string {
+  const dot = fileName.lastIndexOf(".");
+  return dot > 0 ? fileName.slice(dot + 1).toLowerCase() : "";
 }
 
 // Chat IDs with verbose tool display enabled
@@ -1829,7 +1845,7 @@ async function poll(generation: number): Promise<void> {
 // --- Exports ---
 
 /** Send a message to a specific chat (used by heartbeat forwarding) */
-export { sendMessage };
+export { sendMessage, sendDocumentToChat };
 
 process.on("SIGTERM", () => { running = false; });
 process.on("SIGINT", () => { running = false; });
