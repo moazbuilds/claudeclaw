@@ -1690,6 +1690,20 @@ async function handleCallbackQuery(query: TelegramCallbackQuery): Promise<void> 
 
 // --- Bot command menu registration ---
 
+// Telegram rejects setMyCommands with BOT_COMMANDS_TOO_MUCH once the whole
+// payload is too large, long before the 100-command cap. Full skill
+// descriptions (often 200+ chars each) hit that with a few dozen skills, and
+// the menu then falls back to built-ins only. The menu shows one line anyway,
+// so keep the first sentence, capped.
+const COMMAND_DESCRIPTION_MAX = 60;
+
+export function skillCommandDescription(name: string, description: string | undefined): string {
+  const firstSentence = (description ?? "").split(/(?<=[.!?])\s|\n/)[0].trim();
+  if (firstSentence.length < 3) return `Run ${name} skill`;
+  if (firstSentence.length <= COMMAND_DESCRIPTION_MAX) return firstSentence;
+  return firstSentence.slice(0, COMMAND_DESCRIPTION_MAX - 1).trimEnd() + "…";
+}
+
 async function registerBotCommands(token: string): Promise<void> {
   try {
     const skills = await listSkills();
@@ -1722,10 +1736,7 @@ async function registerBotCommands(token: string): Promise<void> {
         .slice(0, 32);
       if (!cmd || cmd === "start" || cmd === "reset") continue;
       if (cmd.length > 30) continue;
-      const desc = skill.description.length >= 3
-        ? skill.description.slice(0, 256)
-        : `Run ${skill.name} skill`;
-      commands.push({ command: cmd, description: desc });
+      commands.push({ command: cmd, description: skillCommandDescription(skill.name, skill.description) });
     }
     if (commands.length > 100) commands.length = 100;
     try {
