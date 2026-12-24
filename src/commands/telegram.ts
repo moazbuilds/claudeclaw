@@ -381,7 +381,12 @@ function extractTelegramCommand(text: string): string | null {
   return firstToken.split("@", 1)[0].toLowerCase();
 }
 
-async function callApi<T>(token: string, method: string, body?: Record<string, unknown>): Promise<T> {
+async function callApi<T>(
+  token: string,
+  method: string,
+  body?: Record<string, unknown>,
+  { retryOnRateLimit = true }: { retryOnRateLimit?: boolean } = {}
+): Promise<T> {
   // Add 15s buffer on top of Telegram's own long-poll timeout (default 30s)
   const telegramTimeout = (body?.timeout as number | undefined) ?? 0;
   const httpTimeout = Math.max(30_000, (telegramTimeout + 15) * 1000);
@@ -392,7 +397,7 @@ async function callApi<T>(token: string, method: string, body?: Record<string, u
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(httpTimeout),
     });
-    if (res.status === 429 && attempt < RATE_LIMIT_MAX_RETRIES) {
+    if (res.status === 429 && retryOnRateLimit && attempt < RATE_LIMIT_MAX_RETRIES) {
       // Telegram says how long to back off in parameters.retry_after (seconds).
       // Without waiting, the next call (e.g. sendMessage's plain-text fallback)
       // hits the same 429 and the reply is lost.
@@ -541,11 +546,14 @@ function makeStreamCallback(
       display = lines.length > 30 ? `[...]\n${lines.slice(-30).join("\n")}` : textAcc;
     }
     if (!display) return;
+    // Not awaited, so a retry could wake up after the final edit and overwrite
+    // the finished reply. A rate-limited preview is simply dropped; the next
+    // preview or the final edit replaces it.
     callApi(token, "editMessageText", {
       chat_id: chatId,
       message_id: streamMsgId,
       text: display.slice(0, 4096),
-    }).catch(() => {});
+    }, { retryOnRateLimit: false }).catch(() => {});
   };
 
   const flush = async () => {
@@ -1856,6 +1864,9 @@ async function poll(generation: number): Promise<void> {
 
 /** Send a message to a specific chat (used by heartbeat forwarding) */
 export { sendMessage };
+
+/** Exported for testing */
+export { makeStreamCallback };
 
 process.on("SIGTERM", () => { running = false; });
 process.on("SIGINT", () => { running = false; });

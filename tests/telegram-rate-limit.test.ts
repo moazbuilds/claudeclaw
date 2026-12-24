@@ -1,5 +1,5 @@
 import { test, expect, afterEach } from "bun:test";
-import { sendMessage } from "../src/commands/telegram";
+import { makeStreamCallback, sendMessage } from "../src/commands/telegram";
 
 const realFetch = globalThis.fetch;
 
@@ -72,4 +72,24 @@ test("does not block on long flood waits", async () => {
   await expect(sendMessage("TOKEN", 123, "hello")).rejects.toThrow("429");
   expect(Date.now() - started).toBeLessThan(2000);
   expect(count).toBe(2);
+});
+
+test("a rate-limited preview edit is dropped, so it cannot overwrite the final reply", async () => {
+  let edits = 0;
+  globalThis.fetch = (async (url: string | URL) => {
+    if (String(url).endsWith("/sendMessage")) {
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 });
+    }
+    edits++;
+    return edits === 1 ? tooManyRequests(0) : ok();
+  }) as typeof fetch;
+
+  const stream = makeStreamCallback("TOKEN", 123, undefined);
+  stream.onChunk("partial");
+  await stream.waitForStreamMsg();
+  expect(edits).toBe(1);
+
+  // A retry would fire 0.5s after the 429, i.e. after the caller's final edit.
+  await Bun.sleep(800);
+  expect(edits).toBe(1);
 });
